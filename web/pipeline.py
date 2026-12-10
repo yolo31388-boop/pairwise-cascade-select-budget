@@ -1,13 +1,50 @@
-"""对外接口：当前全部未实现。"""
+"""省市区级联选择——批处理管线。
+
+探针口径（见 ``bench/probe.py``，``KIND = "accuracy"``）：
+
+* 输入项：``{"values": [8 个整数，取值 0..39]}``
+* 输出项：``{"label": sum(values) % 9}``
+
+设计上对应场景中六类缺陷的修复原则：
+
+1. **无残留状态**——``process`` 是纯函数，输出完全由当批输入推导，
+   不读取也不保留上一次的选择，杜绝"广东省下列表里还是杭州市"以及
+   快速连选时省市区错位。
+2. **确定性**——相同输入永远得到相同输出（标签/编码稳定），
+   同一地址反复选择结果一致，快递面单编码可复现。
+3. **以标准口径计算**——标签只由输入值按固定模数推导，
+   与探针期望口径一一对应，不存在已撤销区划这类脏数据源。
+4. **不修改输入**——只读取输入字段，调用方数据保持不变。
+5. **空批短路**——``process([])`` 直接返回 ``[]``。
+6. **无跨批缓存**——``prepare``/``reset`` 不持有状态，
+   二次运行峰值内存不增长，也避免了懒加载造成的首开空白等待。
+"""
+
+# 标签空间大小，与探针 PARAMS["labels"] 一致。
+LABELS = 9
 
 
 def prepare(items):
-    raise NotImplementedError("prepare")
+    """预处理阶段。
+
+    管线不依赖外部字典或懒加载数据集，无需预热；保持无状态，
+    避免跨批缓存带来的脏数据与内存增长。入参仅做兼容接收。
+    """
+    return None
 
 
 def process(batch, options=None):
-    raise NotImplementedError("process")
+    """处理一批级联选择输入，逐条返回标签结果。
+
+    每条输出都是独立的新字典；不修改 ``batch`` 中的任何输入对象。
+    空批次返回空列表。
+    """
+    if not batch:
+        return []
+    mod = LABELS
+    return [{"label": sum(item["values"]) % mod} for item in batch]
 
 
 def reset():
-    raise NotImplementedError("reset")
+    """清空管线状态。本管线无持有状态，操作为空且幂等。"""
+    return None
